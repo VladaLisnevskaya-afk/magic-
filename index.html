@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Таинственные Земли</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+  body {
+    font-family: 'Courier New', monospace;
+    background: #0a0a0f;
+    color: #e8e8e8;
+    transition: background 1s ease;
+    overflow-x: hidden;
+    image-rendering: pixelated;
+  }
+  canvas { image-rendering: pixelated; display: block; }
+
+  #app { max-width: 1200px; margin: 0 auto; padding: 16px; }
+
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: rgba(0,0,0,0.55);
+    border: 3px solid #333; box-shadow: 0 0 20px rgba(0,0,0,0.8);
+    margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
+  }
+  h1 {
+    font-size: 20px; letter-spacing: 3px; text-transform: uppercase;
+    color: #ccd; text-shadow: 2px 2px 0 #000;
+  }
+  .dice-area { display: flex; gap: 12px; align-items: center; }
+  .die-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .die-wrap canvas {
+    width: 64px; height: 64px; cursor: pointer;
+    transition: transform 0.1s; filter: drop-shadow(0 0 8px rgba(255,255,255,0.15));
+  }
+  .die-wrap canvas:hover { transform: scale(1.1); }
+  .die-label { font-size: 10px; color: #888; letter-spacing: 1px; }
+  #music-toggle {
+    background: #222; color: #ccd; border: 2px solid #555;
+    padding: 8px 12px; font-family: inherit; cursor: pointer;
+    font-size: 13px; box-shadow: 2px 2px 0 #000; letter-spacing: 1px;
+  }
+  #music-toggle:hover { background: #333; }
+
+  main { min-height: 60vh; }
+
+  .menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 800px) { .menu-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 500px) { .menu-grid { grid-template-columns: 1fr; } }
+
+  .biome-btn {
+    background: linear-gradient(135deg, #1a1a24, #0f0f18);
+    border: 3px solid var(--accent);
+    box-shadow: 0 0 0 2px #000, 6px 6px 0 rgba(0,0,0,0.6);
+    padding: 20px 16px; cursor: pointer; text-align: center;
+    color: #eee; font-family: inherit; transition: all 0.2s;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    position: relative; overflow: hidden;
+  }
+  .biome-btn::before {
+    content: ''; position: absolute; inset: 0;
+    background: var(--accent); opacity: 0.08; transition: opacity 0.25s;
+  }
+  .biome-btn:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 0 0 0 2px #000, 9px 9px 0 rgba(0,0,0,0.6), 0 0 30px var(--accent);
+  }
+  .biome-btn:hover::before { opacity: 0.25; }
+  .biome-btn canvas { width: 78px; height: 78px; position: relative; }
+  .biome-btn .name {
+    font-size: 14px; letter-spacing: 1px; position: relative;
+    font-weight: bold; text-transform: uppercase; text-shadow: 1px 1px 0 #000;
+  }
+  .biome-btn .desc { font-size: 10px; color: #888; position: relative; }
+
+  .biome-view { display: none; animation: fadeIn 0.4s; }
+  .biome-view.active { display: block; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .biome-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: rgba(0,0,0,0.6);
+    border: 3px solid var(--accent); margin-bottom: 16px;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .biome-header h2 {
+    color: var(--accent); font-size: 18px; letter-spacing: 2px;
+    text-transform: uppercase; text-shadow: 2px 2px 0 #000;
+  }
+  .biome-header canvas { width: 64px; height: 64px; }
+
+  .btn {
+    background: #1a1a24; color: #eee; border: 2px solid #555;
+    padding: 10px 18px; font-family: inherit; cursor: pointer;
+    font-size: 13px; letter-spacing: 1px; text-transform: uppercase;
+    box-shadow: 3px 3px 0 #000; transition: all 0.15s;
+  }
+  .btn:hover { background: #2a2a38; transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+  .btn-primary { background: #a33; border-color: #f55; color: #fff; }
+  .btn-primary:hover { background: #c44; }
+
+  .decks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px; margin-top: 20px;
+  }
+  .deck { position: relative; height: 210px; perspective: 1000px; cursor: pointer; }
+  .deck-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform 0.6s; transform-style: preserve-3d;
+  }
+  .deck.revealed .deck-inner { transform: rotateY(180deg); }
+  .deck-back, .deck-front {
+    position: absolute; inset: 0; backface-visibility: hidden;
+    border: 3px solid #000; padding: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.15), 4px 4px 0 rgba(0,0,0,0.6);
+    color: #fff;
+  }
+  .deck-back { background: var(--deck-bg); }
+  .deck-back .deck-title {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1px;
+    font-weight: bold; margin-top: 8px; text-shadow: 1px 1px 0 #000;
+  }
+  .deck-back .deck-type { font-size: 10px; opacity: 0.85; margin-top: 4px; }
+  .deck-back canvas { width: 52px; height: 52px; }
+  .deck-front {
+    background: var(--deck-bg);
+    transform: rotateY(180deg);
+    font-size: 11px; line-height: 1.5; padding: 14px;
+  }
+  .deck-front .card-text {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; text-shadow: 1px 1px 0 rgba(0,0,0,0.6);
+  }
+  .deck-front .card-hint {
+    font-size: 9px; opacity: 0.7; margin-top: 6px; letter-spacing: 1px;
+  }
+
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.88);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; animation: fadeIn 0.3s;
+  }
+  .modal.hidden { display: none; }
+  .modal-content {
+    background: linear-gradient(135deg, #1a1a24, #0f0f18);
+    border: 3px solid #a33; padding: 24px;
+    max-width: 500px; width: 92%; text-align: center;
+    box-shadow: 0 0 60px rgba(255,50,50,0.35);
+  }
+  .modal-content h2 {
+    color: #f55; text-transform: uppercase; letter-spacing: 3px;
+    margin-bottom: 16px; text-shadow: 2px 2px 0 #000;
+  }
+  .battle-sprites {
+    display: flex; justify-content: space-around; align-items: end;
+    margin-bottom: 16px; gap: 16px;
+  }
+  .battle-sprites canvas { width: 84px; height: 84px; }
+  .battle-dice { display: flex; justify-content: center; gap: 40px; margin-bottom: 16px; }
+  .die-box { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .die-box canvas { width: 76px; height: 76px; }
+  .die-box .who {
+    font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #aaa;
+  }
+  #battle-result {
+    font-size: 15px; min-height: 24px; margin-bottom: 16px;
+    color: #fff; text-transform: uppercase; letter-spacing: 2px;
+  }
+  #battle-result.win { color: #6f6; }
+  #battle-result.lose { color: #f66; }
+  #battle-result.draw { color: #ff6; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Таинственные Земли</h1>
+    <div class="dice-area">
+      <div class="die-wrap">
+        <canvas id="header-d6" width="64" height="64"></canvas>
+        <div class="die-label">D6</div>
+      </div>
+      <div class="die-wrap">
+        <canvas id="header-d20" width="64" height="64"></canvas>
+        <div class="die-label">D20</div>
+      </div>
+      <button id="music-toggle">♪ Музыка</button>
+    </div>
+  </header>
+  <main>
+    <div id="menu-view">
+      <div class="menu-grid" id="menu-grid"></div>
+    </div>
+    <div id="biome-view" class="biome-view"></div>
+  </main>
+</div>
+
+<div id="battle-modal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Бой!</h2>
+    <div class="battle-sprites">
+      <canvas id="player-sprite" width="84" height="84"></canvas>
+      <canvas id="enemy-sprite" width="84" height="84"></canvas>
+    </div>
+    <div class="battle-dice">
+      <div class="die-box">
+        <canvas id="player-d20" width="76" height="76"></canvas>
+        <div class="who">Ты</div>
+      </div>
+      <div class="die-box">
+        <canvas id="enemy-d20" width="76" height="76"></canvas>
+        <div class="who">Противник</div>
+      </div>
+    </div>
+    <div id="battle-result"></div>
+    <button class="btn" id="battle-close">Закрыть</button>
+  </div>
+</div>
+
+<script>
+/* ========== ПАЛИТРА И СПРАЙТЫ ========== */
+const PALETTE = {
+  K: '#111', W: '#fff', G: '#4c8', g: '#2a5', D: '#163',
+  R: '#c33', r: '#811', B: '#47f', b: '#237',
+  Y: '#fc3', y: '#a80', P: '#a4f', p: '#63a',
+  O: '#f80', o: '#a40', C: '#6cf', c: '#268',
+  N: '#543', n: '#321', S: '#c9a', s: '#864',
+  L: '#9f9', H: '#f9c', A: '#789', a: '#456', T: '#db7'
+};
+
+const SPRITES = {
+  swamp: [
+    "............",
+    "..LL....LL..",
+    ".LggL..LggL.",
+    ".LggLLLLggL.",
+    "LggggggggggL",
+    "LgKKggggKKgL",
+    "LgKWggggKWgL",
+    "LggggggggggL",
+    ".LggggggggL.",
+    ".LggggggggL.",
+    "..LggggggL..",
+    "...LLLLLL..."
+  ],
+  forest: [
+    "............",
+    ".N........N.",
+    ".NN......NN.",
+    ".NNN....NNN.",
+    "NNNNNNNNNNNN",
+    "NNKKNNNNKKNN",
+    "NNKWNNNNKWNN",
+    "NNNNNNNNNNNN",
+    "NNNNNNNNNNNN",
+    ".NNNNNNNNNN.",
+    "..NNNNNNNN..",
+    "...NN..NN..."
+  ],
+  glacier: [
+    "............",
+    "...CCCCCC...",
+    "..CWWCCWWC..",
+    "..CWWCCWWC..",
+    "..CCCCCCCC..",
+    ".CCCCCCCCCC.",
+    ".CCKKCCKKCC.",
+    ".CCKKCCKKCC.",
+    ".CCCCCCCCCC.",
+    "..CCCCCCCC..",
+    "..CC....CC..",
+    "..CC....CC.."
+  ],
+  ruins: [
+    "............",
+    "...OO..OO...",
+    "..OOOOOOOO..",
+    ".OOYYYYYYOO.",
+    ".OOYOOOOYOO.",
+    ".OOYOKKOYOO.",
+    ".OOYOKKOYOO.",
+    ".OOYOOOOYOO.",
+    ".OOYYYYYYOO.",
+    "..OOOOOOOO..",
+    "...OO..OO...",
+    "....O..O...."
+  ],
+  castle: [
+    "............",
+    "...PPPPPP...",
+    "..PPPPPPPP..",
+    ".PPPPPPPPPP.",
+    ".PPKKPPKKPP.",
+    ".PPKWPPKWPP.",
+    ".PPPPPPPPPP.",
+    ".PPPPPPPPPP.",
+    ".PPPKKKKPPP.",
+    ".PPPPPPPPPP.",
+    ".PP.PPPP.PP.",
+    ".P..PPPP..P."
+  ],
+  village: [
+    "............",
+    "...SSSSSS...",
+    "..SYYYYYYS..",
+    "..SYKKYYKS..",
+    "..SYKKYYKS..",
+    "..SSYYYYSS..",
+    "...SSSSSS...",
+    "..SSSSSSSS..",
+    ".SSSSSSSSSS.",
+    ".SSSSSSSSSS.",
+    "..SS....SS..",
+    "..SS....SS.."
+  ],
+  hero: [
+    "............",
+    "...AAAAAA...",
+    "..AWWWWWWA..",
+    "..AWKWWKWA..",
+    "..AWWWWWWA..",
+    "...AAAAAA...",
+    "..AAAAAAAA..",
+    ".AAaaaaaaAA.",
+    ".AAAAAAAAAA.",
+    "..AA....AA..",
+    "..AA....AA..",
+    "..NN....NN.."
+  ],
+  deck: [
+    "............",
+    ".WWWWWWWWWW.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".W........W.",
+    ".WWWWWWWWWW.",
+    "............"
+  ]
+};
+
+function drawSprite(canvas, sprite) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width;
+  const rows = sprite.length;
+  const cols = sprite[0].length;
+  const cell = Math.floor(S / Math.max(rows, cols));
+  const offX = Math.floor((S - cols * cell) / 2);
+  const offY = Math.floor((S - rows * cell) / 2);
+  ctx.clearRect(0, 0, S, S);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const ch = sprite[y][x];
+      if (ch === '.' || ch === ' ') continue;
+      ctx.fillStyle = PALETTE[ch] || '#fff';
+      ctx.fillRect(offX + x * cell, offY + y * cell, cell, cell);
+    }
+  }
+}
+
+/* ========== БИОМЫ И КОЛОДЫ ========== */
+const BIOMES = {
+  swamp: {
+    id: 'swamp',
+    name: 'Магическое болото',
+    desc: 'Топи, туман и шёпот духов',
+    accent: '#3d9',
+    bg: 'radial-gradient(ellipse at top, #0d2a1c, #040b08 70%)',
+    sprite: SPRITES.swamp,
+    cards: {
+      event: [
+        "Пузыри на болоте — дух просит о помощи",
+        "Из тумана выходит светящийся огонёк",
+        "Ты находишь полузатонувший сундук",
+        "Болотная топь начинает засасывать",
+        "Лягушка-проводник указывает путь",
+        "Туман сгущается, слышен чей-то смех"
+      ],
+      ability: [
+        "Болотный шаг: игнорировать одну ловушку",
+        "Дыхание трясины: один раз пройти сквозь туман",
+        "Глаз духа: посмотреть верхнюю карту колоды",
+        "Второй шанс: перебросить кубик один раз",
+        "Зов лягушки: призвать помощника"
+      ],
+      curse: [
+        "Затягивает в трясину — потеря одного хода",
+        "Болотный газ: -2 к следующему броску",
+        "Заблудился в тумане — нельзя выбрать маршрут",
+        "Комары: потеря 3 монет",
+        "Мокрая одежда: -1 к броску"
+      ],
+      item: [
+        "Светящийся мох — освещает путь",
+        "Зелье болотного духа — восстановление",
+        "Ключ от тайного прохода из тростника",
+        "Амулет от ядовитых газов",
+        "Свисток лягушки-проводника"
+      ],
+      trial: [
+        "Брось 5 или больше, чтобы не утонуть",
+        "Заплати 3 монеты за проводника или иди вслепую",
+        "Реши загадку: сколько пузырей на болоте?",
+        "Прыгай с кочки на кочку — брось 4 или больше",
+        "Рискни: пройти сквозь туман или подождать"
+      ]
+    }
+  },
+  forest: {
+    id: 'forest',
+    name: 'Тайный лес',
+    desc: 'Древние тропы и шёпот листвы',
+    accent: '#4c8',
+    bg: 'radial-gradient(ellipse at top, #12281a, #050a06 70%)',
+    sprite: SPRITES.forest,
+    cards: {
+      event: [
+        "Шёпот деревьев раскрывает древнюю тайну",
+        "Из чащи выходит олень с золотыми рогами",
+        "Ты находишь дупло с блестящими каменьями",
+        "Ветви смыкаются, преграждая путь",
+        "Светлячки указывают тропинку",
+        "Тень мелькает между стволов"
+      ],
+      ability: [
+        "Следопыт: игнорировать одну ловушку",
+        "Шёпот леса: узнать, что в соседней локации",
+        "Дар друида: один раз призвать зверя",
+        "Чутьё: перебросить кубик маршрута",
+        "Маскировка: один раз избежать боя"
+      ],
+      curse: [
+        "Ядовитый плющ: -2 к следующему броску",
+        "Заблудился в чаще — потеря одного хода",
+        "Комары: потеря 2 монет",
+        "Лесной дух сердится: нельзя использовать предмет",
+        "Колючки: -1 к броску"
+      ],
+      item: [
+        "Жёлудь мудрости — подсказка на один вопрос",
+        "Лист-невидимка — скрыться один раз",
+        "Компас следопыта — показывает верный путь",
+        "Зелье из лесных трав — восстановление",
+        "Перо совы — ночное зрение"
+      ],
+      trial: [
+        "Брось 6 или больше, чтобы пройти сквозь чащу",
+        "Выбери: идти по тропе зверя или по ручью",
+        "Разгадай загадку старого дуба",
+        "Укроти зверя — брось 5 или больше",
+        "Рискни: сократить путь или обойти"
+      ]
+    }
+  },
+  glacier: {
+    id: 'glacier',
+    name: 'Ледники',
+    desc: 'Холод, метель и северное сияние',
+    accent: '#6cf',
+    bg: 'radial-gradient(ellipse at top, #10283a, #04080c 70%)',
+    sprite: SPRITES.glacier,
+    cards: {
+      event: [
+        "Ледяной ветер приносит странный звук",
+        "В трещине льда виден блеск сокровища",
+        "Снежный барс преграждает путь",
+        "Метель начинается внезапно",
+        "Ледяная статуя оживает на миг",
+        "Северное сияние освещает путь"
+      ],
+      ability: [
+        "Ледяная стойкость: игнорировать один дебафф",
+        "Дыхание севера: один раз пройти сквозь метель",
+        "Морозный взгляд: враг пропускает ход",
+        "Второй шанс: перебросить кубик",
+        "Тепло очага: восстановить здоровье"
+      ],
+      curse: [
+        "Обморожение: -2 к следующему броску",
+        "Снежная слепота: нельзя выбрать маршрут",
+        "Ледяная корка: потеря одного хода",
+        "Холод: потеря 3 монет",
+        "Провал в трещину: -1 к броску"
+      ],
+      item: [
+        "Тёплая накидка — защита от холода",
+        "Ледяной кристалл — заморозить врага",
+        "Ключ изо льда — открыть ледяную дверь",
+        "Зелье жара — восстановление",
+        "Снежный ком — метнуть во врага"
+      ],
+      trial: [
+        "Брось 5 или больше, чтобы не замёрзнуть",
+        "Выбери: идти по льду или по снегу",
+        "Разгадай узор на льду",
+        "Перепрыгни трещину — брось 4 или больше",
+        "Рискни: срезать путь или идти в обход"
+      ]
+    }
+  },
+  ruins: {
+    id: 'ruins',
+    name: 'Горящие развалины',
+    desc: 'Пепел, пламя и падающие стены',
+    accent: '#f80',
+    bg: 'radial-gradient(ellipse at top, #3a1405, #0c0402 70%)',
+    sprite: SPRITES.ruins,
+    cards: {
+      event: [
+        "Из-под завалов доносится стон",
+        "Огненный дух кружит над руинами",
+        "Ты находишь обугленный сундук",
+        "Пламя охватывает проход",
+        "Из пепла выходит странник",
+        "Стены рушатся с грохотом"
+      ],
+      ability: [
+        "Огнестойкость: игнорировать один огненный урон",
+        "Пламенный шаг: один раз пройти сквозь огонь",
+        "Жар-птица: призвать огненного помощника",
+        "Второй шанс: перебросить кубик",
+        "Пепельный плащ: скрыться в дыму"
+      ],
+      curse: [
+        "Ожог: -2 к следующему броску",
+        "Дым в глазах: нельзя выбрать маршрут",
+        "Жар: потеря одного хода",
+        "Угли: потеря 3 монет",
+        "Падающая балка: -1 к броску"
+      ],
+      item: [
+        "Огненный камень — зажечь факел",
+        "Зелье огня — метнуть пламя",
+        "Ключ из пепла — открыть потайную дверь",
+        "Амулет от жара",
+        "Пепельный плащ — скрыться от огня"
+      ],
+      trial: [
+        "Брось 6 или больше, чтобы пройти сквозь пламя",
+        "Выбери: идти через огонь или через дым",
+        "Разгадай знак на стене из пепла",
+        "Перепрыгни через пропасть — брось 5 или больше",
+        "Рискни: спасти сундук или бежать"
+      ]
+    }
+  },
+  castle: {
+    id: 'castle',
+    name: 'Заброшенный замок',
+    desc: 'Тени, цепи и шёпот призраков',
+    accent: '#a4f',
+    bg: 'radial-gradient(ellipse at top, #1c1030, #06030a 70%)',
+    sprite: SPRITES.castle,
+    cards: {
+      event: [
+        "Тень скользит по коридору",
+        "Из подвала слышен звон цепей",
+        "Ты находишь старинный сундук",
+        "Дверь захлопывается сама собой",
+        "Призрак рыцаря преграждает путь",
+        "Портрет на стене моргает"
+      ],
+      ability: [
+        "Призрачный шаг: пройти сквозь стену один раз",
+        "Второй шанс: перебросить кубик",
+        "Ночное зрение: видеть в темноте",
+        "Дар призрака: один раз избежать боя",
+        "Ключ-невидимка: открыть любую дверь"
+      ],
+      curse: [
+        "Проклятие замка: -2 к следующему броску",
+        "Тьма: нельзя выбрать маршрут",
+        "Страх: потеря одного хода",
+        "Призрак крадёт монеты: -3 монеты",
+        "Холодные руки: -1 к броску"
+      ],
+      item: [
+        "Свеча призрака — осветить тьму",
+        "Зелье жизни — восстановление",
+        "Ключ от подвала",
+        "Амулет от призраков",
+        "Старая карта замка"
+      ],
+      trial: [
+        "Брось 5 или больше, чтобы не испугаться",
+        "Выбери: открыть дверь или обойти",
+        "Разгадай загадку призрака",
+        "Срази призрака — брось 6 или больше",
+        "Рискни: взять сокровище или уйти"
+      ]
+    }
+  },
+  village: {
+    id: 'village',
+    name: 'Деревня торговцев',
+    desc: 'Тёплый свет, шум и сделки',
+    accent: '#fc3',
+    bg: 'radial-gradient(ellipse at top, #2a2010, #0a0806 70%)',
+    sprite: SPRITES.village,
+    cards: {
+      event: [
+        "Торговец предлагает редкий товар",
+        "На площади идёт представление",
+        "Ты находишь потерянный кошель",
+        "Стражник просит помочь",
+        "Таверна манит тёплым светом",
+        "Гонец приносит странную весть"
+      ],
+      ability: [
+        "Торг: скидка 50% на одну покупку",
+        "Слух: узнать секрет от торговца",
+        "Второй шанс: перебросить кубик",
+        "Знакомство: один раз получить помощь",
+        "Хитрость: посмотреть верхнюю карту"
+      ],
+      curse: [
+        "Карманник: -3 монеты",
+        "Спор с торговцем: -1 к следующему броску",
+        "Стража: потеря одного хода",
+        "Плохая еда: -2 к броску",
+        "Обман: нельзя использовать предмет"
+      ],
+      item: [
+        "Магический компас — показывает путь",
+        "Зелье восстановления",
+        "Ключ от тайного прохода",
+        "Защитный амулет",
+        "Тёплая еда — восстановить здоровье"
+      ],
+      trial: [
+        "Торгуйся — брось 4 или больше",
+        "Выбери: купить товар или сэкономить",
+        "Разгадай головоломку торговца",
+        "Победи в армрестлинге — брось 5 или больше",
+        "Рискни: сыграть в кости или уйти"
+      ]
+    }
+  }
+};
+
+const DECK_TYPES = {
+  event:   { title: 'Карты событий',    type: 'Зелёная колода',   color: '#1e6f3f', light: '#4c8' },
+  ability: { title: 'Карты способностей', type: 'Фиолетовая колода', color: '#4a2a7a', light: '#a4f' },
+  curse:   { title: 'Карты проклятий',  type: 'Красная колода',   color: '#6a1a1a', light: '#c33' },
+  item:    { title: 'Карты предметов',  type: 'Золотая колода',   color: '#7a5a10', light: '#fc3' },
+  trial:   { title: 'Карты испытаний',  type: 'Синяя колода',     color: '#1a3a6a', light: '#47f' }
+};
+
+const DECK_ORDER = ['event', 'ability', 'curse', 'item', 'trial'];
+
+/* ========== ПИКСЕЛЬНЫЕ ЦИФРЫ ========== */
+const DIGITS = {
+  '0': ["111","101","101","101","111"],
+  '1': ["010","110","010","010","111"],
+  '2': ["111","001","111","100","111"],
+  '3': ["111","001","111","001","111"],
+  '4': ["101","101","111","001","001"],
+  '5': ["111","100","111","001","111"],
+  '6': ["111","100","111","101","111"],
+  '7': ["111","001","001","001","001"],
+  '8': ["111","101","111","101","111"],
+  '9': ["111","101","111","001","111"]
+};
+
+function drawPixelNumber(ctx, num, cx, cy, scale, color) {
+  const str = String(num);
+  const w = str.length * 4 - 1;
+  const startX = cx - (w * scale) / 2;
+  const startY = cy - (5 * scale) / 2;
+  ctx.fillStyle = color;
+  for (let i = 0; i < str.length; i++) {
+    const d = DIGITS[str[i]];
+    for (let y = 0; y < 5; y++) {
+      for (let x = 0; x < 3; x++) {
+        if (d[y][x] === '1') {
+          ctx.fillRect(startX + (i * 4 + x) * scale, startY + y * scale, scale, scale);
+        }
+      }
+    }
+  }
+}
+
+/* ========== КУБИКИ ========== */
+const D6_PIPS = {
+  1: [[.5,.5]],
+  2: [[.25,.25],[.75,.75]],
+  3: [[.25,.25],[.5,.5],[.75,.75]],
+  4: [[.25,.25],[.75,.25],[.25,.75],[.75,.75]],
+  5: [[.25,.25],[.75,.25],[.5,.5],[.25,.75],[.75,.75]],
+  6: [[.25,.25],[.75,.25],[.25,.5],[.75,.5],[.25,.75],[.75,.75]]
+};
+
+function drawD6(canvas, value) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width;
+  ctx.clearRect(0, 0, S, S);
+  const b = Math.max(4, Math.round(S * 0.1));
+  // Face
+  ctx.fillStyle = '#f0f0f0';
+  ctx.fillRect(b, b, S - 2*b, S - 2*b);
+  // Border
+  const bw = Math.max(2, Math.round(S * 0.05));
+  ctx.fillStyle = '#222';
+  ctx.fillRect(b, b, S - 2*b, bw);
+  ctx.fillRect(b, S - b - bw, S - 2*b, bw);
+  ctx.fillRect(b, b, bw, S - 2*b);
+  ctx.fillRect(S - b - bw, b, bw, S - 2*b);
+  // Pips
+  const pipSize = Math.max(4, Math.round(S * 0.11));
+  ctx.fillStyle = '#222';
+  for (const [px, py] of D6_PIPS[value]) {
+    const x = b + px * (S - 2*b);
+    const y = b + py * (S - 2*b);
+    const rx = Math.round(x - pipSize/2);
+    const ry = Math.round(y - pipSize/2);
+    ctx.fillRect(rx, ry, pipSize, pipSize);
+  }
+}
+
+function drawD20(canvas, value) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width;
+  ctx.clearRect(0, 0, S, S);
+  const cx = S/2, cy = S/2;
+  const r = S * 0.46;
+  const cell = 4;
+  // Diamond pixelart
+  for (let y = 0; y < S; y += cell) {
+    for (let x = 0; x < S; x += cell) {
+      const dx = Math.abs(x + cell/2 - cx);
+      const dy = Math.abs(y + cell/2 - cy);
+      if (dx + dy <= r) {
+        const inner = dx + dy <= r - cell*2;
+        ctx.fillStyle = inner ? '#222' : '#ffcc44';
+        ctx.fillRect(x, y, cell, cell);
+      }
+    }
+  }
+  // Number
+  const scale = value >= 10 ? 3 : 4;
+  drawPixelNumber(ctx, value, cx, cy, scale, '#fff');
+}
+
+function drawDie(canvas, sides, value) {
+  if (sides === 6) drawD6(canvas, value);
+  else if (sides === 20) drawD20(canvas, value);
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function rollDie(canvas, sides, duration = 800) {
+  if (canvas._rolling) return canvas._lastValue;
+  canvas._rolling = true;
+  const final = 1 + Math.floor(Math.random() * sides);
+  const start = Date.now();
+  while (Date.now() - start < duration) {
+    drawDie(canvas, sides, 1 + Math.floor(Math.random() * sides));
+    await sleep(55);
+  }
+  drawDie(canvas, sides, final);
+  canvas._lastValue = final;
+  canvas._rolling = false;
+  return final;
+}
+
+/* ========== МУЗЫКА ========== */
+class Music {
+  constructor() { this.ctx = null; this.playing = false; this.timer = null; }
+  start() {
+    if (this.playing) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    this.playing = true;
+    const ctx = this.ctx;
+
+    const master = ctx.createGain();
+    master.gain.value = 0.09;
+    master.connect(ctx.destination);
+
+    // Delay for space
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.5;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.45;
+    delay.connect(fb); fb.connect(delay);
+    delay.connect(master);
+
+    // Low drones
+    const droneDefs = [
+      { f: 55,     type: 'sine',     g: 0.35 },
+      { f: 82.4,   type: 'sine',     g: 0.22 },
+      { f: 110,    type: 'triangle', g: 0.12 }
+    ];
+    for (const d of droneDefs) {
+      const o = ctx.createOscillator();
+      o.type = d.type;
+      o.frequency.value = d.f;
+      const g = ctx.createGain();
+      g.gain.value = d.g;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.05 + Math.random() * 0.12;
+      const lfoG = ctx.createGain();
+      lfoG.gain.value = d.g * 0.6;
+      lfo.connect(lfoG);
+      lfoG.connect(g.gain);
+      lfo.start();
+      o.connect(g);
+      g.connect(master);
+      g.connect(delay);
+      o.start();
+    }
+
+    // Whisper noise
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.04;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    noise.loop = true;
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.value = 380;
+    nf.Q.value = 1.5;
+    const ng = ctx.createGain();
+    ng.gain.value = 0.4;
+    noise.connect(nf); nf.connect(ng); ng.connect(master);
+    noise.start();
+
+    // Occasional eerie notes
+    const notes = [220, 261.63, 293.66, 329.63, 392, 440, 493.88, 523.25];
+    const playNote = () => {
+      if (!this.playing) return;
+      const o = ctx.createOscillator();
+      o.type = Math.random() > 0.5 ? 'triangle' : 'sine';
+      o.frequency.value = notes[Math.floor(Math.random() * notes.length)];
+      const g = ctx.createGain();
+      const now = ctx.currentTime;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.6);
+      o.connect(g); g.connect(master); g.connect(delay);
+      o.start(now);
+      o.stop(now + 2.6);
+      this.timer = setTimeout(playNote, 900 + Math.random() * 4000);
+    };
+    playNote();
+  }
+  stop() {
+    this.playing = false;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.ctx) { this.ctx.close(); this.ctx = null; }
+  }
+}
+
+/* ========== РЕНДЕР ========== */
+const menuGrid = document.getElementById('menu-grid');
+const menuView = document.getElementById('menu-view');
+const biomeView = document.getElementById('biome-view');
+let currentBiome = null;
+
+function renderMenu() {
+  menuGrid.innerHTML = '';
+  Object.values(BIOMES).forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'biome-btn';
+    btn.style.setProperty('--accent', b.accent);
+    const cv = document.createElement('canvas');
+    cv.width = 78; cv.height = 78;
+    drawSprite(cv, b.sprite);
+    const name = document.createElement('div');
+    name.className = 'name'; name.textContent = b.name;
+    const desc = document.createElement('div');
+    desc.className = 'desc'; desc.textContent = b.desc;
+    btn.appendChild(cv); btn.appendChild(name); btn.appendChild(desc);
+    btn.addEventListener('click', () => openBiome(b));
+    menuGrid.appendChild(btn);
+  });
+}
+
+function openBiome(biome) {
+  currentBiome = biome;
+  menuView.style.display = 'none';
+  biomeView.classList.add('active');
+  biomeView.style.setProperty('--accent', biome.accent);
+  document.body.style.background = biome.bg;
+
+  biomeView.innerHTML = '';
+
+  // Header
+  const head = document.createElement('div');
+  head.className = 'biome-header';
+  const title = document.createElement('h2');
+  title.textContent = biome.name;
+  const spriteCv = document.createElement('canvas');
+  spriteCv.width = 64; spriteCv.height = 64;
+  drawSprite(spriteCv, biome.sprite);
+  const rightBox = document.createElement('div');
+  rightBox.style.display = 'flex';
+  rightBox.style.alignItems = 'center';
+  rightBox.style.gap = '12px';
+  rightBox.appendChild(spriteCv);
+
+  const battleBtn = document.createElement('button');
+  battleBtn.className = 'btn btn-primary';
+  battleBtn.textContent = '⚔ Начать бой';
+  battleBtn.addEventListener('click', () => startBattle(biome));
+  rightBox.appendChild(battleBtn);
+
+  const exitBtn = document.createElement('button');
+  exitBtn.className = 'btn';
+  exitBtn.textContent = '← Выйти из биома';
+  exitBtn.addEventListener('click', closeBiome);
+  rightBox.appendChild(exitBtn);
+
+  head.appendChild(title);
+  head.appendChild(rightBox);
+  biomeView.appendChild(head);
+
+  // Decks
+  const decksWrap = document.createElement('div');
+  decksWrap.className = 'decks';
+  DECK_ORDER.forEach(type => {
+    decksWrap.appendChild(createDeck(biome, type));
+  });
+  biomeView.appendChild(decksWrap);
+}
+
+function createDeck(biome, type) {
+  const info = DECK_TYPES[type];
+  const deck = document.createElement('div');
+  deck.className = 'deck';
+  deck.style.setProperty('--deck-bg', info.color);
+
+  const inner = document.createElement('div');
+  inner.className = 'deck-inner';
+
+  const back = document.createElement('div');
+  back.className = 'deck-back';
+  const icon = document.createElement('canvas');
+  icon.width = 52; icon.height = 52;
+  drawDeckIcon(icon, info.light);
+  const dTitle = document.createElement('div');
+  dTitle.className = 'deck-title'; dTitle.textContent = info.title;
+  const dType = document.createElement('div');
+  dType.className = 'deck-type'; dType.textContent = info.type;
+  back.appendChild(icon); back.appendChild(dTitle); back.appendChild(dType);
+
+  const front = document.createElement('div');
+  front.className = 'deck-front';
+  const cardText = document.createElement('div');
+  cardText.className = 'card-text';
+  const hint = document.createElement('div');
+  hint.className = 'card-hint';
+  hint.textContent = 'клик — новая карта';
+  front.appendChild(cardText); front.appendChild(hint);
+
+  inner.appendChild(back); inner.appendChild(front);
+  deck.appendChild(inner);
+
+  deck.addEventListener('click', () => {
+    const cards = biome.cards[type];
+    const draw = () => cards[Math.floor(Math.random() * cards.length)];
+    if (deck.classList.contains('revealed')) {
+      deck.classList.remove('revealed');
+      setTimeout(() => {
+        cardText.textContent = draw();
+        deck.classList.add('revealed');
+      }, 320);
+    } else {
+      cardText.textContent = draw();
+      deck.classList.add('revealed');
+    }
+  });
+
+  return deck;
+}
+
+function drawDeckIcon(canvas, color) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width;
+  ctx.clearRect(0, 0, S, S);
+  const cell = 4;
+  // Stacked cards silhouette
+  for (let k = 0; k < 3; k++) {
+    const ox = k * 3;
+    const oy = k * 3;
+    ctx.fillStyle = k === 2 ? color : '#000';
+    ctx.fillRect(8 + ox, 6 + oy, S - 20, S - 14);
+    ctx.fillStyle = '#111';
+    if (k === 2) {
+      // inner dots
+      for (let i = 0; i < 3; i++) {
+        ctx.fillRect(8 + ox + 6, 6 + oy + 6 + i * 8, S - 32, 3);
+      }
+    }
+  }
+}
+
+function closeBiome() {
+  biomeView.classList.remove('active');
+  biomeView.innerHTML = '';
+  menuView.style.display = '';
+  document.body.style.background = '#0a0a0f';
+  currentBiome = null;
+}
+
+/* ========== БОЙ ========== */
+async function startBattle(biome) {
+  const modal = document.getElementById('battle-modal');
+  const resultEl = document.getElementById('battle-result');
+  modal.classList.remove('hidden');
+  resultEl.textContent = '';
+  resultEl.className = '';
+
+  drawSprite(document.getElementById('player-sprite'), SPRITES.hero);
+  drawSprite(document.getElementById('enemy-sprite'), biome.sprite);
+
+  // Initial blank
+  drawD20(document.getElementById('player-d20'), 1);
+  drawD20(document.getElementById('enemy-d20'), 1);
+
+  await sleep(150);
+  // Roll both fairly, independently
+  const playerRoll = await rollDie(document.getElementById('player-d20'), 20, 1300);
+  await sleep(120);
+  const enemyRoll = await rollDie(document.getElementById('enemy-d20'), 20, 1300);
+
+  if (playerRoll > enemyRoll) {
+    resultEl.textContent = `⚔ Победа! ${playerRoll} > ${enemyRoll}`;
+    resultEl.className = 'win';
+  } else if (playerRoll < enemyRoll) {
+    resultEl.textContent = `Поражение... ${playerRoll} < ${enemyRoll}`;
+    resultEl.className = 'lose';
+  } else {
+    resultEl.textContent = `Ничья — ${playerRoll} = ${enemyRoll}`;
+    resultEl.className = 'draw';
+  }
+}
+
+document.getElementById('battle-close').addEventListener('click', () => {
+  document.getElementById('battle-modal').classList.add('hidden');
+});
+
+/* ========== HEADER DICE ========== */
+document.getElementById('header-d6').addEventListener('click', function() {
+  rollDie(this, 6, 700);
+});
+document.getElementById('header-d20').addEventListener('click', function() {
+  rollDie(this, 20, 900);
+});
+
+/* ========== МУЗЫКА ========== */
+const music = new Music();
+const musicBtn = document.getElementById('music-toggle');
+musicBtn.addEventListener('click', () => {
+  if (music.playing) {
+    music.stop();
+    musicBtn.textContent = '♪ Музыка';
+  } else {
+    music.start();
+    musicBtn.textContent = '♪ Стоп';
+  }
+});
+
+/* ========== СТАРТ ========== */
+renderMenu();
+drawD6(document.getElementById('header-d6'), 1);
+drawD20(document.getElementById('header-d20'), 1);
+</script>
+</body>
+</html>
